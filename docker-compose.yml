@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    container_name: boda-app
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - GOOGLE_SHEETS_WEBHOOK_URL=${GOOGLE_SHEETS_WEBHOOK_URL}
+      - RSVP_SHARED_SECRET=${RSVP_SHARED_SECRET}
+    expose:
+      - "3000"
+    networks:
+      - boda-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: boda-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    networks:
+      - boda-net
+
+networks:
+  boda-net:
+    driver: bridge

@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+*.png
+*.jpg
+*.jpeg
+docs
+.claude
+.agents
+.playwright-mcp
+*.md
+!README.md
