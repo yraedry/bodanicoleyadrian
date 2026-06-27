@@ -209,7 +209,7 @@ export default function RsvpForm() {
                       checked={asistencia === val}
                       onChange={() => handleAsistenciaChange(val)}
                     />
-                    {val === "si" ? "Sí, allí estaré" : "No podré ir"}
+                    {val === "si" ? "Sí, asistiré" : "No podré ir"}
                   </label>
                 ))}
               </div>
@@ -251,7 +251,7 @@ export default function RsvpForm() {
               <ScrollReveal>
                 <div className="flex flex-col gap-1">
                   <p className="wedding-label">
-                    ¿Vienes con menores a tu cargo?
+                    Acompañantes
                     <span className="ml-2 normal-case tracking-normal text-white/50 text-[0.8rem]"
                       style={{ letterSpacing: "0.04em" }}>(opcional)</span>
                   </p>
