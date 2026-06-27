@@ -7,16 +7,23 @@ export async function postToAppsScript(data: RsvpInput): Promise<void> {
   if (!url) throw new Error("GOOGLE_SHEETS_WEBHOOK_URL no está configurada");
   if (!secret) throw new Error("RSVP_SHARED_SECRET no está configurada");
 
+  const acomp = data.acompanantes ?? [];
+
   const payload = {
     secret,
     timestamp: new Date().toISOString(),
     nombre: data.nombre,
     email: data.email,
     asistencia: data.asistencia === "si" ? "Sí" : "No",
-    acompanante: data.acompanante === "si" ? "Sí" : data.acompanante === "no" ? "No" : "",
-    nombre_acompanante: data.nombre_acompanante || "",
     alergias_invitado: data.alergias_invitado || "",
-    alergias_acompanante: data.alergias_acompanante || "",
+    acompanantes_count: acomp.length,
+    acompanantes_texto: acomp
+      .map((a) =>
+        a.alergias?.trim()
+          ? `${a.nombre} (alergias: ${a.alergias.trim()})`
+          : a.nombre
+      )
+      .join("; "),
   };
 
   let response: Response;

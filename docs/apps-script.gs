@@ -11,7 +11,7 @@
  * 5. Copia la URL generada y pégala en .env.local como GOOGLE_SHEETS_WEBHOOK_URL
  * 6. Pon el mismo secreto que uses en RSVP_SHARED_SECRET en la constante SECRET abajo
  *
- * COLUMNAS: Fecha/hora | Nombre | Email | Asistencia | Acompañante | Nombre acompañante | Alergias invitado | Alergias acompañante
+ * COLUMNAS: Fecha/hora | Nombre | Email | Asistencia | Alergias invitado | Nº acompañantes | Acompañantes
  * DEDUPLICACIÓN: Si ya existe una fila con el mismo email (col 3), se rechaza con error DUPLICATE_EMAIL.
  */
 
@@ -39,12 +39,11 @@ function doPost(e) {
         "Nombre",
         "Email",
         "Asistencia",
-        "Acompañante",
-        "Nombre acompañante",
         "Alergias invitado",
-        "Alergias acompañante",
+        "Nº acompañantes",
+        "Acompañantes",
       ]);
-      const headerRange = sheet.getRange(1, 1, 1, 8);
+      const headerRange = sheet.getRange(1, 1, 1, 7);
       headerRange.setFontWeight("bold");
       headerRange.setBackground("#000000");
       headerRange.setFontColor("#ffffff");
@@ -70,11 +69,46 @@ function doPost(e) {
       data.nombre || "",
       email,
       data.asistencia || "",
-      data.acompanante || "",
-      data.nombre_acompanante || "",
       data.alergias_invitado || "",
-      data.alergias_acompanante || "",
+      data.acompanantes_count || 0,
+      data.acompanantes_texto || "",
     ]);
+
+    // ── Notificación por email ──
+    var valorAsistencia = data.asistencia || "";
+    var asiste = valorAsistencia === "Sí" || valorAsistencia === "si" || valorAsistencia.toLowerCase() === "si" || valorAsistencia.toLowerCase() === "sí";
+    var numAcomp = data.acompanantes_count || 0;
+    var textoAcomp = data.acompanantes_texto || "";
+
+    var lineas = [
+      "Nueva respuesta en la web de la boda.",
+      "",
+      "Nombre: " + data.nombre,
+      "Email: " + email,
+      "Asistencia: " + (asiste ? "✓ Asistirá" : "✗ No podrá ir"),
+    ];
+    if (asiste) {
+      lineas.push("Alergias (invitado): " + (data.alergias_invitado || "ninguna"));
+      lineas.push("Acompañantes (" + numAcomp + "): " + (textoAcomp || "ninguno"));
+    }
+    lineas.push("");
+    lineas.push("Ver hoja: https://docs.google.com/spreadsheets/d/1umpKKnyUk8LgEr-3vQ_o44hvc6N3XHX_gWenBNmgY2s/edit");
+
+    // Enviamos el email con log en la hoja para diagnóstico
+    var logSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Logs");
+    if (!logSheet) {
+      logSheet = SpreadsheetApp.getActiveSpreadsheet().insertSheet("Logs");
+    }
+    try {
+      MailApp.sendEmail({
+        to: "adrianns93@gmail.com",
+        subject: (asiste ? "✓ Confirmación" : "✗ No asiste") + " — " + data.nombre,
+        body: lineas.join("\n"),
+      });
+      logSheet.appendRow([new Date(), "OK", "asistencia=[" + valorAsistencia + "] acompanantes=" + numAcomp]);
+    } catch (mailErr) {
+      logSheet.appendRow([new Date(), "ERROR", mailErr.toString()]);
+    }
 
     return jsonResponse({ ok: true });
 
@@ -89,6 +123,33 @@ function jsonResponse(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+function sendPendingEmails() {
+  var props = PropertiesService.getScriptProperties().getProperties();
+  var triggers = ScriptApp.getProjectTriggers();
+
+  Object.keys(props).forEach(function(key) {
+    if (!key.startsWith("pending_email_")) return;
+    try {
+      var payload = JSON.parse(props[key]);
+      MailApp.sendEmail({
+        to: "adrianns93@gmail.com",
+        subject: payload.subject,
+        body: payload.body,
+      });
+    } catch (e) {
+      Logger.log("Error enviando email: " + e.toString());
+    }
+    PropertiesService.getScriptProperties().deleteProperty(key);
+  });
+
+  // Eliminar triggers de un solo uso que ya se ejecutaron
+  triggers.forEach(function(t) {
+    if (t.getHandlerFunction() === "sendPendingEmails") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+}
+
 function testDoPost() {
   const mockEvent = {
     postData: {
@@ -98,10 +159,9 @@ function testDoPost() {
         nombre: "Invitado de prueba",
         email: "prueba@ejemplo.com",
         asistencia: "Sí",
-        acompanante: "No",
-        nombre_acompanante: "",
         alergias_invitado: "Ninguna",
-        alergias_acompanante: "",
+        acompanantes_count: 2,
+        acompanantes_texto: "Lucía (alergias: gluten); Marco",
       }),
     },
   };

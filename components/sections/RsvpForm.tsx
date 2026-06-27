@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { rsvpSchema, type RsvpInput } from "@/lib/rsvp-schema";
+import { rsvpSchema, type RsvpFormValues, type RsvpInput } from "@/lib/rsvp-schema";
 import { submitRsvp } from "@/app/rsvp/actions";
 import ScrollReveal from "@/components/ui/ScrollReveal";
 import Starfield from "@/components/illustrations/Starfield";
@@ -18,34 +18,36 @@ export default function RsvpForm() {
     handleSubmit,
     watch,
     setValue,
+    control,
     formState: { errors },
-  } = useForm<RsvpInput>({
+  } = useForm<RsvpFormValues>({
     resolver: zodResolver(rsvpSchema),
-    defaultValues: { asistencia: undefined, acompanante: undefined },
+    defaultValues: { asistencia: undefined, acompanantes: [] },
   });
 
-  const asistencia  = watch("asistencia");
-  const acompanante = watch("acompanante");
+  const asistencia = watch("asistencia");
+
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: "acompanantes",
+  });
 
   const handleAsistenciaChange = (val: "si" | "no") => {
     setValue("asistencia", val, { shouldValidate: true });
     if (val === "no") {
-      setValue("acompanante", undefined);
-      setValue("nombre_acompanante", "");
-      setValue("alergias_acompanante", "");
+      setValue("acompanantes", []);
       setValue("alergias_invitado", "");
     }
   };
 
-  const handleAcompananteChange = (val: "si" | "no") => {
-    setValue("acompanante", val, { shouldValidate: true });
-    if (val === "no") {
-      setValue("nombre_acompanante", "");
-      setValue("alergias_acompanante", "");
-    }
-  };
+  async function onSubmit(rawData: RsvpFormValues) {
+    // El schema ya valida y aplica defaults; casteamos al tipo de salida
+    const data = rawData as unknown as RsvpInput;
+    // Filtrar entradas sin nombre por seguridad
+    data.acompanantes = (data.acompanantes ?? []).filter(
+      (a) => a.nombre.trim().length >= 2
+    );
 
-  async function onSubmit(data: RsvpInput) {
     setIsSubmitting(true);
     setIsDuplicate(false);
     try {
@@ -245,79 +247,110 @@ export default function RsvpForm() {
 
               <div className="w-full h-px bg-white/10" />
 
-              {/* ¿Acompañante? */}
+              {/* ── Acompañantes nominales ── */}
               <ScrollReveal>
-                <fieldset>
-                  <legend className="wedding-label mb-5">¿Vendrás con acompañante?</legend>
-                  <div className="flex gap-3">
-                    {(["si", "no"] as const).map((val) => (
-                      <label key={val}
-                        className={`radio-card flex-1 cursor-pointer ${acompanante === val ? "selected" : ""}`}>
-                        <input
-                          type="radio"
-                          value={val}
-                          className="sr-only"
-                          checked={acompanante === val}
-                          onChange={() => handleAcompananteChange(val)}
-                        />
-                        {val === "si" ? "Sí" : "No"}
-                      </label>
-                    ))}
-                  </div>
-                  {errors.acompanante && (
-                    <p role="alert" className="form-error">{errors.acompanante.message}</p>
+                <div className="flex flex-col gap-1">
+                  <p className="wedding-label">
+                    ¿Vienes con menores a tu cargo?
+                    <span className="ml-2 normal-case tracking-normal text-white/50 text-[0.8rem]"
+                      style={{ letterSpacing: "0.04em" }}>(opcional)</span>
+                  </p>
+                  <p className="form-hint mb-4">
+                    Solo si tu invitación lo incluye. Añade sus nombres para el catering.
+                  </p>
+
+                  {/* Lista de acompañantes */}
+                  {fields.length > 0 && (
+                    <div className="flex flex-col gap-5 mb-4">
+                      {fields.map((field, index) => (
+                        <div key={field.id} className="flex flex-col gap-3 border border-white/10 p-4">
+                          {/* Cabecera de fila */}
+                          <div className="flex items-center justify-between">
+                            <span className="font-display text-[0.72rem] tracking-[0.35em] text-white/40"
+                              style={{ textTransform: "uppercase" }}>
+                              Acompañante {index + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => remove(index)}
+                              className="font-display text-[0.72rem] tracking-[0.2em] text-white/35
+                                         hover:text-white/70 transition-colors duration-200 cursor-pointer"
+                              aria-label={`Quitar acompañante ${index + 1}`}
+                            >
+                              ✕ Quitar
+                            </button>
+                          </div>
+
+                          {/* Nombre */}
+                          <div>
+                            <label
+                              htmlFor={`acompanantes.${index}.nombre`}
+                              className="wedding-label"
+                            >
+                              Nombre completo
+                            </label>
+                            <input
+                              id={`acompanantes.${index}.nombre`}
+                              type="text"
+                              className="wedding-input"
+                              placeholder="Nombre del acompañante…"
+                              aria-invalid={!!errors.acompanantes?.[index]?.nombre}
+                              aria-describedby={
+                                errors.acompanantes?.[index]?.nombre
+                                  ? `acomp-nombre-error-${index}`
+                                  : undefined
+                              }
+                              {...register(`acompanantes.${index}.nombre`)}
+                            />
+                            {errors.acompanantes?.[index]?.nombre && (
+                              <p
+                                id={`acomp-nombre-error-${index}`}
+                                role="alert"
+                                className="form-error"
+                              >
+                                {errors.acompanantes[index].nombre?.message}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Alergias */}
+                          <div>
+                            <label
+                              htmlFor={`acompanantes.${index}.alergias`}
+                              className="wedding-label"
+                            >
+                              Intolerancias o alergias
+                              <span className="ml-2 normal-case tracking-normal text-white/50 text-[0.8rem]"
+                                style={{ letterSpacing: "0.04em" }}>(opcional)</span>
+                            </label>
+                            <textarea
+                              id={`acompanantes.${index}.alergias`}
+                              rows={2}
+                              className="wedding-input resize-none"
+                              placeholder="Ej: gluten, lácteos…"
+                              style={{ paddingTop: "0.5rem" }}
+                              {...register(`acompanantes.${index}.alergias`)}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                </fieldset>
+
+                  {/* Botón añadir */}
+                  {fields.length < 10 && (
+                    <button
+                      type="button"
+                      onClick={() => append({ nombre: "", alergias: "" })}
+                      className="w-full font-display text-[0.8rem] tracking-[0.3em] border border-white/20 py-[0.85rem]
+                                 text-white/55 hover:border-white/40 hover:text-white/80
+                                 transition-all duration-300 cursor-pointer"
+                    >
+                      + Añadir acompañante
+                    </button>
+                  )}
+                </div>
               </ScrollReveal>
-
-              {/* Datos del acompañante */}
-              {acompanante === "si" && (
-                <>
-                  <ScrollReveal>
-                    <div>
-                      <label htmlFor="nombre_acompanante" className="wedding-label">
-                        Nombre completo del acompañante
-                      </label>
-                      <input
-                        id="nombre_acompanante"
-                        type="text"
-                        className="wedding-input"
-                        placeholder="Nombre de tu acompañante…"
-                        aria-invalid={!!errors.nombre_acompanante}
-                        aria-describedby={errors.nombre_acompanante ? "acomp-error" : undefined}
-                        {...register("nombre_acompanante")}
-                      />
-                      {errors.nombre_acompanante && (
-                        <p id="acomp-error" role="alert" className="form-error">
-                          {errors.nombre_acompanante.message}
-                        </p>
-                      )}
-                    </div>
-                  </ScrollReveal>
-
-                  <ScrollReveal>
-                    <div>
-                      <label htmlFor="alergias_acompanante" className="wedding-label">
-                        Intolerancias o alergias del acompañante
-                        <span className="ml-2 normal-case tracking-normal text-white/50 text-[0.8rem]"
-                          style={{ letterSpacing: "0.04em" }}>(opcional)</span>
-                      </label>
-                      <p id="alergias-acomp-hint" className="form-hint">
-                        También la necesitamos para el catering.
-                      </p>
-                      <textarea
-                        id="alergias_acompanante"
-                        rows={3}
-                        className="wedding-input resize-none"
-                        placeholder="Ej: nueces, huevo, soja…"
-                        aria-describedby="alergias-acomp-hint"
-                        style={{ paddingTop: "0.5rem" }}
-                        {...register("alergias_acompanante")}
-                      />
-                    </div>
-                  </ScrollReveal>
-                </>
-              )}
             </>
           )}
 
